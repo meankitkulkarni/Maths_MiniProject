@@ -249,16 +249,25 @@ def inject_clean_styles():
             background-color: #F8FAFC;
             border: 1px solid #E2E8F0;
             border-radius: 12px;
-            padding: 0.9rem 1.1rem;
+            padding: 0.85rem 1.05rem;
         }
-        div[data-testid="stMetricLabel"] {
+        div[data-testid="stMetricLabel"],
+        div[data-testid="stMetricLabel"] p {
             font-size: 0.85rem;
             color: #475569;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
         }
-        div[data-testid="stMetricValue"] {
-            font-size: 1.5rem;
+        div[data-testid="stMetricValue"],
+        div[data-testid="stMetricValue"] > div {
+            font-size: 1.25rem !important;
             font-weight: 600;
             color: #0F172A;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
+            line-height: 1.3 !important;
         }
 
         /* Airy tabs */
@@ -403,13 +412,14 @@ def main():
             step=1
         )
 
-    # Compact Dataset Strip
+    # Compact Dataset Strip (2x2 grid so Date Range never truncates)
     with st.container(border=True):
-        b1, b2, b3, b4 = st.columns(4)
-        b1.metric("Source", "Real NSE" if is_real_data else "Custom / Sample")
-        b2.metric("Date Range", f"{val_info['start_date']} → {val_info['end_date']}")
-        b3.metric("Trading Days", f"{val_info['trading_days']}")
-        b4.metric("Assets", f"{val_info['num_assets']} stocks")
+        r1c1, r1c2 = st.columns([1, 1.6])
+        r1c1.metric("Source", "Real NSE" if is_real_data else "Custom / Sample")
+        r1c2.metric("Date Range", f"{val_info['start_date']} → {val_info['end_date']}")
+        r2c1, r2c2 = st.columns([1, 1.6])
+        r2c1.metric("Trading Days", f"{val_info['trading_days']}")
+        r2c2.metric("Assets", f"{val_info['num_assets']} stocks ({', '.join(val_info['asset_names'])})")
 
     st.write("")
 
@@ -444,12 +454,12 @@ def main():
 
         with st.container(border=True):
             st.subheader("Closing Prices (First 8 Days)")
-            st.dataframe(price_df.head(8), use_container_width=True)
+            st.dataframe(price_df.head(8), width="stretch")
 
         with st.container(border=True):
             st.subheader("Daily Returns (First 8 Days)")
             st.latex(r"\text{daily\_return}_t = \frac{\text{Price}_t - \text{Price}_{t-1}}{\text{Price}_{t-1}}")
-            st.dataframe(returns_df.head(8).style.format("{:.4%}"), use_container_width=True)
+            st.dataframe(returns_df.head(8).style.format("{:.4%}"), width="stretch")
 
         with st.container(border=True):
             st.subheader("Individual Asset Summary")
@@ -459,14 +469,28 @@ def main():
                 "Annualised Return (252d)": "{:.2%}",
                 "Annualised Volatility (252d)": "{:.2%}"
             }
-            st.dataframe(stats_summary.style.format(format_dict), use_container_width=True)
+            st.dataframe(stats_summary.style.format(format_dict), width="stretch")
 
         with st.container(border=True):
             st.subheader("Normalized Price Trajectory (Base = 100)")
             norm_prices = (price_df[numeric_cols] / price_df[numeric_cols].iloc[0]) * 100.0
-            if date_col and date_col in price_df.columns:
-                norm_prices.index = pd.to_datetime(price_df[date_col])
-            st.line_chart(norm_prices)
+            x_dates = pd.to_datetime(price_df[date_col]) if date_col and date_col in price_df.columns else np.arange(len(norm_prices))
+
+            fig_price, ax_price = plt.subplots(figsize=(10, 4.4), facecolor="#FFFFFF")
+            colors = ["#2563EB", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#0EA5E9"]
+            for idx, col in enumerate(numeric_cols):
+                ax_price.plot(x_dates, norm_prices[col], label=col, linewidth=1.8, color=colors[idx % len(colors)])
+
+            ax_price.axhline(100.0, color="#94A3B8", linestyle="--", linewidth=1.0, alpha=0.8)
+            ax_price.set_ylabel("Normalized Price (Base = 100)", fontsize=10)
+            ax_price.grid(axis="y", linestyle=":", alpha=0.45)
+            ax_price.legend(loc="upper center", bbox_to_anchor=(0.5, 1.14), ncol=len(numeric_cols), frameon=False, fontsize=9)
+            fig_price.autofmt_xdate()
+            style_clean_axes(ax_price)
+
+            fig_price.tight_layout()
+            st.pyplot(fig_price)
+            plt.close(fig_price)
 
     # =========================================================================
     # TAB 2: COVARIANCE & CORRELATION
@@ -477,12 +501,12 @@ def main():
         with col_cov:
             with st.container(border=True):
                 st.subheader("Covariance Matrix (Σ)")
-                st.dataframe(cov_matrix.style.format("{:.6f}"), use_container_width=True)
+                st.dataframe(cov_matrix.style.format("{:.6f}"), width="stretch")
 
         with col_corr:
             with st.container(border=True):
                 st.subheader("Correlation Matrix (P)")
-                st.dataframe(corr_matrix.style.format("{:.3f}"), use_container_width=True)
+                st.dataframe(corr_matrix.style.format("{:.3f}"), width="stretch")
 
         with st.container(border=True):
             st.subheader("Correlation Heatmap")
@@ -529,7 +553,7 @@ def main():
                     "Raw (%)": raw_weights,
                     "Normalized": [f"{w * 100:.2f}%" for w in normalized_weights]
                 })
-                st.dataframe(weights_display, use_container_width=True, hide_index=True)
+                st.dataframe(weights_display, width="stretch", hide_index=True)
 
         with col_f:
             with st.container(border=True):
@@ -557,7 +581,7 @@ def main():
                     f"p-value ({shapiro_p:.4e}) ≥ {alpha} → Cannot reject normality at α = 0.05."
                 )
 
-            fig_norm, (ax_hist, ax_qq) = plt.subplots(1, 2, figsize=(10, 3.8), facecolor="#FFFFFF")
+            fig_norm, (ax_hist, ax_qq) = plt.subplots(1, 2, figsize=(10, 4.5), facecolor="#FFFFFF")
 
             ax_hist.hist(hist_portfolio_returns, bins=30, density=True, alpha=0.65, color="#3B82F6", edgecolor="white")
             fit_mu, fit_std = stats.norm.fit(hist_portfolio_returns)
@@ -677,34 +701,6 @@ def main():
                 f"actual portfolio risk (**{actual_port_vol:.2%}**) is **{diversification_reduction:.2%} lower** "
                 f"than the weighted average risk (**{weighted_avg_vol:.2%}**)."
             )
-
-        with st.container(border=True):
-            st.subheader("Viva Q&A Reference")
-
-            with st.expander("Q1: What does w.T @ Sigma @ w compute?"):
-                st.markdown(
-                    "It computes total portfolio variance $\\sigma_p^2$ by combining all individual variances "
-                    "and pairwise asset covariances into a single scalar."
-                )
-
-            with st.expander("Q2: Why use Cholesky decomposition in Monte Carlo?"):
-                st.markdown(
-                    "Random generators produce independent numbers $\\mathbf{Z}$. Factoring "
-                    "$\\boldsymbol{\\Sigma} = \\mathbf{L} \\mathbf{L}^T$ lets us compute $\\mathbf{L}\\mathbf{Z}$ "
-                    "so simulated stocks move together with the true historical covariance."
-                )
-
-            with st.expander("Q3: What does Shapiro-Wilk p-value < 0.05 mean?"):
-                st.markdown(
-                    "We reject the null hypothesis that returns are normally distributed, showing that "
-                    "real markets have fat tails or skewness."
-                )
-
-            with st.expander("Q4: Why scale daily return by 252 and volatility by sqrt(252)?"):
-                st.markdown(
-                    "A trading year has ~252 days. Mean and variance scale linearly with time ($252$), "
-                    "so standard deviation (the square root of variance) scales by $\\sqrt{252}$."
-                )
 
 
 if __name__ == "__main__":
